@@ -58,11 +58,10 @@ class MoondreamCausalLMTest(TestCase):
         x, y, sample_weight = self.preprocessor(self.data)
         # One start token, nine image tokens, then the text and end token.
         self.assertAllEqual(
-            x["token_ids"][0], [0] + [20] * 9 + [24, 21, 0] + [0] * 5
+            x["token_ids"][0], [0] + [20] * 9 + [24, 21, 0] + [19] * 5
         )
-        # The start and end tokens are kept, although they equal the padding.
         self.assertAllEqual(x["padding_mask"][0], [1] * 13 + [0] * 5)
-        self.assertAllEqual(y[0][9:13], [24, 21, 0, 0])
+        self.assertAllEqual(y[0][9:13], [24, 21, 0, 19])
         self.assertAllEqual(sample_weight[0], [0] * 10 + [1, 1] + [0] * 6)
 
     def test_preprocessor_generation(self):
@@ -110,6 +109,16 @@ class MoondreamCausalLMTest(TestCase):
             {"images": self.data["images"][0], "prompts": "at"}
         )
         self.assertStartsWith("".join(output), "at")
+
+    def test_generate_stops_at_end_token_only(self):
+        model = MoondreamCausalLM(**self.init_kwargs)
+        inputs = {"images": self.data["images"], "prompts": ["at", "at"]}
+        for token, expected in (("a", "at" + "a" * 7), ("<|endoftext|>", "at")):
+            # Make one token the most likely one everywhere.
+            bias = np.zeros(self.backbone.vocabulary_size)
+            bias[self.preprocessor.tokenizer.token_to_id(token)] = 100.0
+            self.backbone.token_embedding.reverse_bias.assign(bias)
+            self.assertEqual(model.generate(dict(inputs)), [expected] * 2)
 
     def test_answer_token_only_allowed_first(self):
         model = MoondreamCausalLM(**self.init_kwargs)

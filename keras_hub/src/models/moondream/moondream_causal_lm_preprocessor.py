@@ -1,5 +1,4 @@
 import keras
-from keras import ops
 
 from keras_hub.src.api_export import keras_hub_export
 from keras_hub.src.layers.preprocessing.multi_segment_packer import (
@@ -13,9 +12,7 @@ from keras_hub.src.models.moondream.moondream_image_converter import (
 from keras_hub.src.models.moondream.moondream_tokenizer import (
     MoondreamTokenizer,
 )
-from keras_hub.src.utils.tensor_utils import in_tf_function
 from keras_hub.src.utils.tensor_utils import preprocessing_function
-from keras_hub.src.utils.tensor_utils import tf
 
 
 @keras_hub_export("keras_hub.models.MoondreamCausalLMPreprocessor")
@@ -80,9 +77,7 @@ class MoondreamCausalLMPreprocessor(CausalLMPreprocessor):
             + [self.tokenizer.image_token_id] * self.image_sequence_length,
             end_value=self.tokenizer.end_token_id,
             sep_value=[],
-            # The start, end and padding tokens are the same, so pad with an
-            # impossible id to tell them apart. `_pack` replaces it.
-            pad_value=-1,
+            pad_value=self.tokenizer.pad_token_id,
             sequence_length=self.sequence_length,
         )
         self.built = True
@@ -100,9 +95,7 @@ class MoondreamCausalLMPreprocessor(CausalLMPreprocessor):
             add_start_value=True,
             add_end_value=add_end_value,
         )
-        padding_mask = token_ids != -1
-        where = tf.where if in_tf_function() else ops.where
-        token_ids = where(padding_mask, token_ids, self.tokenizer.pad_token_id)
+        padding_mask = token_ids != self.tokenizer.pad_token_id
         return token_ids, padding_mask, segment_ids == 1
 
     def _call_python(self, x, y=None, sample_weight=None, sequence_length=None):

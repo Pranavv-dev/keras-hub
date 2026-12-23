@@ -31,8 +31,8 @@ class MoondreamTokenizer(BytePairTokenizer):
     """Moondream byte-level BPE tokenizer.
 
     Unlike most BPE tokenizers, this one does not split text into words first,
-    so one token can span several words. `"<|endoftext|>"` is the start, end
-    and padding token.
+    so one token can span several words. `"<|endoftext|>"` is both the start and
+    the end token.
 
     Args:
         vocabulary: string or dict. Maps tokens to integer ids, or the path of
@@ -42,6 +42,9 @@ class MoondreamTokenizer(BytePairTokenizer):
         image_token: str. The placeholder that is replaced by image features.
             The checkpoint reserves no token for this, so an unused one is
             taken.
+        pad_token: str. The padding token. The reference has none, because it
+            never batches prompts. It must differ from the end token, so that
+            padding does not end generation. An unused token is taken.
     """
 
     backbone_cls = MoondreamBackbone
@@ -51,10 +54,12 @@ class MoondreamTokenizer(BytePairTokenizer):
         vocabulary=None,
         merges=None,
         image_token="<|md_reserved_19|>",
+        pad_token="<|md_reserved_18|>",
         **kwargs,
     ):
-        for name in ("start_token", "end_token", "pad_token"):
-            self._add_special_token("<|endoftext|>", name)
+        self._add_special_token("<|endoftext|>", "start_token")
+        self._add_special_token("<|endoftext|>", "end_token")
+        self._add_special_token(pad_token, "pad_token")
         # Prompts are `{task_start}task{task_end}text{answer}`.
         self._add_special_token("<|md_reserved_0|>", "task_start_token")
         self._add_special_token("<|md_reserved_1|>", "task_end_token")
@@ -121,5 +126,7 @@ class MoondreamTokenizer(BytePairTokenizer):
 
     def get_config(self):
         config = super().get_config()
-        config.update({"image_token": self.image_token})
+        config.update(
+            {"image_token": self.image_token, "pad_token": self.pad_token}
+        )
         return config
