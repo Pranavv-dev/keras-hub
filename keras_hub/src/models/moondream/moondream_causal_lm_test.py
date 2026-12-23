@@ -111,6 +111,21 @@ class MoondreamCausalLMTest(TestCase):
         )
         self.assertStartsWith("".join(output), "at")
 
+    def test_answer_token_only_allowed_first(self):
+        model = MoondreamCausalLM(**self.init_kwargs)
+        answer_token_id = self.preprocessor.tokenizer.answer_token_id
+        # Make the answer token the most likely one everywhere.
+        bias = np.zeros(self.backbone.vocabulary_size)
+        bias[answer_token_id] = 100.0
+        self.backbone.token_embedding.reverse_bias.assign(bias)
+        inputs = {k: self.data[k] for k in ("images", "prompts")}
+        x = self.preprocessor.generate_preprocess(inputs)
+        x = {k: ops.convert_to_tensor(v) for k, v in x.items()}
+        output = ops.convert_to_numpy(model.generate_step(x)["token_ids"])
+        for i, start in enumerate((11, 13)):
+            self.assertEqual(output[i, start], answer_token_id)
+            self.assertNotIn(answer_token_id, output[i, start + 1 :])
+
     def test_saved_model(self):
         self.run_model_saving_test(
             cls=MoondreamCausalLM,

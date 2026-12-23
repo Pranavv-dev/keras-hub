@@ -34,6 +34,23 @@ class MoondreamCausalLM(CausalLM):
         outputs = backbone.token_embedding(hidden_states, reverse=True)
         super().__init__(inputs=inputs, outputs=outputs, **kwargs)
 
+    def compile(
+        self,
+        optimizer="auto",
+        loss="auto",
+        *,
+        weighted_metrics="auto",
+        sampler="greedy",
+        **kwargs,
+    ):
+        super().compile(
+            optimizer=optimizer,
+            loss=loss,
+            weighted_metrics=weighted_metrics,
+            sampler=sampler,
+            **kwargs,
+        )
+
     def call_with_cache(
         self,
         token_ids,
@@ -124,6 +141,11 @@ class MoondreamCausalLM(CausalLM):
         row_lengths = ops.sum(ops.cast(padding_mask, "int32"), axis=-1)
         index = ops.min(row_lengths)
 
+        answer_token_id = None
+        if self.preprocessor is not None:
+            answer_token_id = self.preprocessor.tokenizer.answer_token_id
+        prompt_mask = ops.cast(padding_mask, "bool")
+
         def next(prompt, cache, index):
             # The cache index is the index of our previous token.
             cache_update_index = index - 1
@@ -132,8 +154,21 @@ class MoondreamCausalLM(CausalLM):
             logits, hidden_states, cache = self.call_with_cache(
                 prompt, cache, cache_update_index
             )
+            logits = ops.squeeze(logits, axis=1)
+            if answer_token_id is not None:
+                # As in the reference, an answer cannot contain an answer
+                # token after its first token.
+                started = ops.logical_not(prompt_mask[:, cache_update_index])
+                is_answer_token = ops.arange(logits.shape[-1]) == (
+                    answer_token_id
+                )
+                logits = ops.where(
+                    ops.logical_and(started[:, None], is_answer_token[None]),
+                    ops.cast(-1e4, logits.dtype),
+                    logits,
+                )
             return (
-                ops.squeeze(logits, axis=1),
+                logits,
                 ops.squeeze(hidden_states, axis=1),
                 cache,
             )
