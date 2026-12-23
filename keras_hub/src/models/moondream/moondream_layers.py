@@ -7,6 +7,38 @@ from keras_hub.src.layers.modeling.transformer_layer_utils import (
 )
 
 
+class MoondreamEmbedding(keras.layers.ReversibleEmbedding):
+    """Token embedding with a separate, biased output projection."""
+
+    def __init__(self, input_dim, output_dim, tie_weights=False, **kwargs):
+        super().__init__(
+            input_dim, output_dim, tie_weights=tie_weights, **kwargs
+        )
+
+    def build(self, input_shape=None):
+        super().build(input_shape)
+        self.reverse_bias = self.add_weight(
+            shape=(self.input_dim,), initializer="zeros", name="reverse_bias"
+        )
+
+    def _add_bias(self, outputs, reverse):
+        if not reverse:
+            return outputs
+        return outputs + ops.cast(self.reverse_bias, outputs.dtype)
+
+    def call(self, inputs, reverse=False):
+        return self._add_bias(super().call(inputs, reverse=reverse), reverse)
+
+    def quantized_call(self, inputs, reverse=False):
+        outputs = super().quantized_call(inputs, reverse=reverse)
+        return self._add_bias(outputs, reverse)
+
+    @property
+    def variable_serialization_spec(self):
+        spec = super().variable_serialization_spec
+        return {k: [*v, "reverse_bias"] for k, v in spec.items()}
+
+
 class MoondreamAttention(keras.layers.Layer):
     """Multi-head self-attention with optional partial RoPE and caching.
 

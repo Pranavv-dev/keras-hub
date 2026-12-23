@@ -6,6 +6,7 @@ from keras_hub.src.models.backbone import Backbone
 from keras_hub.src.models.moondream.moondream_layers import (
     MoondreamDecoderBlock,
 )
+from keras_hub.src.models.moondream.moondream_layers import MoondreamEmbedding
 from keras_hub.src.models.moondream.moondream_vision_encoder import (
     MoondreamVisionEncoder,
 )
@@ -65,7 +66,7 @@ class MoondreamBackbone(Backbone):
         **kwargs,
     ):
         # === Layers ===
-        self.token_embedding = keras.layers.Embedding(
+        self.token_embedding = MoondreamEmbedding(
             vocabulary_size, hidden_dim, dtype=dtype, name="token_embedding"
         )
         self.vision_encoder = MoondreamVisionEncoder(
