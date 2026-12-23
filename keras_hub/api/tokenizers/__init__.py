@@ -95,6 +95,9 @@ from keras_hub.src.models.mobile_bert.mobile_bert_tokenizer import (
 from keras_hub.src.models.modern_bert.modern_bert_tokenizer import (
     ModernBertTokenizer as ModernBertTokenizer,
 )
+from keras_hub.src.models.moondream.moondream_tokenizer import (
+    MoondreamTokenizer as MoondreamTokenizer,
+)
 from keras_hub.src.models.moonshine.moonshine_tokenizer import (
     MoonshineTokenizer as MoonshineTokenizer,
 )

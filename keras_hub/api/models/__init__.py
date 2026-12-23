@@ -656,6 +656,18 @@ from keras_hub.src.models.modern_bert.modern_bert_text_embedder_preprocessor imp
 from keras_hub.src.models.modern_bert.modern_bert_tokenizer import (
     ModernBertTokenizer as ModernBertTokenizer,
 )
+from keras_hub.src.models.moondream.moondream_backbone import (
+    MoondreamBackbone as MoondreamBackbone,
+)
+from keras_hub.src.models.moondream.moondream_causal_lm import (
+    MoondreamCausalLM as MoondreamCausalLM,
+)
+from keras_hub.src.models.moondream.moondream_causal_lm_preprocessor import (
+    MoondreamCausalLMPreprocessor as MoondreamCausalLMPreprocessor,
+)
+from keras_hub.src.models.moondream.moondream_tokenizer import (
+    MoondreamTokenizer as MoondreamTokenizer,
+)
 from keras_hub.src.models.moonshine.moonshine_audio_to_text import (
     MoonshineAudioToText as MoonshineAudioToText,
 )
