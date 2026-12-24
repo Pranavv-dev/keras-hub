@@ -13,11 +13,49 @@ from keras_hub.src.utils.tensor_utils import any_equal
 class MoondreamCausalLM(CausalLM):
     """End-to-end Moondream model for image question answering and captioning.
 
+    This model has a `generate()` method, which generates text from an image and
+    a prompt. The generation strategy is controlled by the `sampler` argument of
+    `compile()`. By default, `"greedy"` sampling is used. See
+    `keras_hub.models.MoondreamCausalLMPreprocessor` for the prompt format.
+
+    The object detection and pointing head of Moondream is not included.
+
     Args:
         backbone: A `keras_hub.models.MoondreamBackbone` instance.
         preprocessor: A `keras_hub.models.MoondreamCausalLMPreprocessor` or
             `None`. If `None`, inputs should be preprocessed before calling
             the model.
+
+    Examples:
+
+    Use `generate()` to ask a question and to write a caption.
+    ```python
+    model = keras_hub.models.MoondreamCausalLM.from_preset(
+        "hf://vikhyatk/moondream2"
+    )
+    image = np.random.randint(0, 256, size=(480, 640, 3))
+    question = (
+        "<|md_reserved_0|>query<|md_reserved_1|>What is in this image?"
+        "<|md_reserved_2|><|md_reserved_2|>"
+    )
+    caption = "<|md_reserved_0|>describe<|md_reserved_1|>short<|md_reserved_2|>"
+
+    # `max_length` includes the 730 tokens of the image prefix.
+    model.generate(
+        {"images": [image, image], "prompts": [question, caption]},
+        max_length=800,
+        strip_prompt=True,
+    )
+    ```
+
+    Use a different sampler.
+    ```python
+    sampler = keras_hub.samplers.TopPSampler(p=0.3, temperature=0.5)
+    model.compile(sampler=sampler)
+    model.generate(
+        {"images": [image], "prompts": [question]}, max_length=800
+    )
+    ```
     """
 
     backbone_cls = MoondreamBackbone

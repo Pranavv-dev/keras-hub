@@ -42,6 +42,41 @@ class MoondreamBackbone(Backbone):
         layer_norm_epsilon: float. The layer normalization epsilon.
         dtype: string or `keras.mixed_precision.DTypePolicy`. The dtype to use
             for model computations and weights.
+
+    Example:
+    ```python
+    # Randomly initialized Moondream backbone with a custom config.
+    model = keras_hub.models.MoondreamBackbone(
+        vocabulary_size=1000,
+        num_layers=2,
+        num_heads=4,
+        hidden_dim=64,
+        intermediate_dim=128,
+        image_size=42,
+        patch_size=14,
+        vision_num_layers=2,
+        vision_num_heads=2,
+        vision_hidden_dim=32,
+        vision_intermediate_dim=64,
+        projection_intermediate_dim=128,
+        max_crops=1,
+    )
+    # One start token, nine image tokens, and five text tokens. The merge
+    # weights use the only crop as it is.
+    input_data = {
+        "pixel_values": np.random.uniform(size=(1, 2, 42, 42, 3)),
+        "crop_row_weights": np.eye(3)[None, None],
+        "crop_column_weights": np.eye(3)[None, None],
+        "token_ids": np.ones(shape=(1, 15), dtype="int32"),
+        "padding_mask": np.ones(shape=(1, 15), dtype="int32"),
+    }
+    model(input_data)
+
+    # Pretrained Moondream backbone.
+    model = keras_hub.models.MoondreamBackbone.from_preset(
+        "hf://vikhyatk/moondream2"
+    )
+    ```
     """
 
     def __init__(

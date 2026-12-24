@@ -23,13 +23,9 @@ class MoondreamCausalLMPreprocessor(CausalLMPreprocessor):
     Each prompt has exactly one image. The token ids are the start token, one
     placeholder per image token, the prompt, and the response.
 
-    Prompts must use the format the model was trained on:
-
-    - Questions: `"<|md_reserved_0|>query<|md_reserved_1|>{question}`
-      `<|md_reserved_2|><|md_reserved_2|>"`. The original implementation ends
-      questions with two answer tokens.
-    - Captions: `"<|md_reserved_0|>describe<|md_reserved_1|>{length}`
-      `<|md_reserved_2|>"`, where the length is `short`, `normal` or `long`.
+    Prompts must use the format that the model was trained on, as in the
+    examples below. Captions can be `short`, `normal` or `long`. Questions end
+    with two answer tokens, as in the reference implementation.
 
     Args:
         tokenizer: A `keras_hub.models.MoondreamTokenizer`.
@@ -39,6 +35,33 @@ class MoondreamCausalLMPreprocessor(CausalLMPreprocessor):
         add_start_token: bool. Must be `True`. The start token is part of the
             image prefix.
         add_end_token: bool. Whether to append the end token in training.
+
+    Examples:
+    ```python
+    preprocessor = keras_hub.models.MoondreamCausalLMPreprocessor.from_preset(
+        "hf://vikhyatk/moondream2"
+    )
+    image = np.random.randint(0, 256, size=(480, 640, 3))
+    caption = "<|md_reserved_0|>describe<|md_reserved_1|>short<|md_reserved_2|>"
+    question = (
+        "<|md_reserved_0|>query<|md_reserved_1|>What is in this image?"
+        "<|md_reserved_2|><|md_reserved_2|>"
+    )
+
+    # Prepare inputs for training.
+    preprocessor(
+        {
+            "images": [image, image],
+            "prompts": [caption, question],
+            "responses": ["Random noise.", "Only noise."],
+        }
+    )
+
+    # Prepare inputs for generation.
+    preprocessor.generate_preprocess(
+        {"images": [image, image], "prompts": [caption, question]}
+    )
+    ```
     """
 
     backbone_cls = MoondreamBackbone

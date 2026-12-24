@@ -45,6 +45,21 @@ class MoondreamTokenizer(BytePairTokenizer):
         pad_token: str. The padding token. The reference has none, because it
             never batches prompts. It must differ from the end token, so that
             padding does not end generation. An unused token is taken.
+
+    Examples:
+    ```python
+    tokenizer = keras_hub.models.MoondreamTokenizer.from_preset(
+        "hf://vikhyatk/moondream2"
+    )
+    # Unbatched input.
+    tokenizer("The quick brown fox jumped.")
+
+    # Batched input.
+    tokenizer(["The quick brown fox jumped.", "The fox slept."])
+
+    # Detokenization.
+    tokenizer.detokenize(tokenizer("The quick brown fox jumped."))
+    ```
     """
 
     backbone_cls = MoondreamBackbone

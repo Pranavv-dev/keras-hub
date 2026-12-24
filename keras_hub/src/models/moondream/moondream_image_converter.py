@@ -113,6 +113,21 @@ class MoondreamImageConverter(ImageConverter):
         patch_size: int. The height and width of each vision encoder patch.
         max_crops: int. The largest number of local crops.
         overlap_margin: int. The overlap on each side of a crop, in patches.
+
+    Examples:
+    ```python
+    converter = keras_hub.layers.MoondreamImageConverter()
+    # A single image.
+    converter(np.random.randint(0, 256, size=(480, 640, 3)))
+
+    # Images of different sizes.
+    converter(
+        [
+            np.random.randint(0, 256, size=(480, 640, 3)),
+            np.random.randint(0, 256, size=(900, 700, 3)),
+        ]
+    )
+    ```
     """
 
     backbone_cls = MoondreamBackbone
