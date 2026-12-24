@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from keras import ops
 
 from keras_hub.src.models.moondream.moondream_backbone import MoondreamBackbone
@@ -76,6 +77,7 @@ class MoondreamBackboneTest(TestCase):
         self.assertAllClose(actual[:, :-1], expected[:, :-1], atol=1e-5)
         self.assertNotAllClose(actual[:, -1], expected[:, -1])
 
+    @pytest.mark.large
     def test_saved_model(self):
         self.run_model_saving_test(
             cls=MoondreamBackbone,

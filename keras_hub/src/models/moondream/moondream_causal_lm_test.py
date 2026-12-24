@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from keras import ops
 
 from keras_hub.src.models.moondream.moondream_backbone import MoondreamBackbone
@@ -72,6 +73,8 @@ class MoondreamCausalLMTest(TestCase):
         self.assertEqual(tuple(x["pixel_values"].shape), (2, 3, 12, 12, 3))
 
     def test_preprocessor_errors(self):
+        with self.assertRaisesRegex(ValueError, "image_converter"):
+            MoondreamCausalLMPreprocessor(self.preprocessor.tokenizer)
         with self.assertRaisesRegex(ValueError, "room for text"):
             self.preprocessor(self.data, sequence_length=5)
 
@@ -135,6 +138,7 @@ class MoondreamCausalLMTest(TestCase):
             self.assertEqual(output[i, start], answer_token_id)
             self.assertNotIn(answer_token_id, output[i, start + 1 :])
 
+    @pytest.mark.large
     def test_saved_model(self):
         self.run_model_saving_test(
             cls=MoondreamCausalLM,

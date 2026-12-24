@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from keras import ops
 
 from keras_hub.src.models.moondream.moondream_image_converter import (
@@ -11,6 +12,7 @@ from keras_hub.src.models.moondream.moondream_image_converter import (
     select_tiling,
 )
 from keras_hub.src.tests.test_case import TestCase
+from keras_hub.src.utils.tensor_utils import tf
 
 
 class MoondreamImageConverterTest(TestCase):
@@ -73,9 +75,8 @@ class MoondreamImageConverterTest(TestCase):
             actual = resize_lanczos(self.image, height, width)
             self.assertAllEqual(actual, np.asarray(expected))
 
+    @pytest.mark.requires_tf
     def test_tf_data(self):
-        import tensorflow as tf
-
         converter = MoondreamImageConverter(**self.init_kwargs)
         ds = tf.data.Dataset.from_tensors(self.image).map(converter).batch(1)
         output = next(iter(ds))

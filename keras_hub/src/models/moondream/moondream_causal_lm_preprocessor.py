@@ -82,6 +82,11 @@ class MoondreamCausalLMPreprocessor(CausalLMPreprocessor):
                 "`add_start_token` must be `True`. The start token is part of "
                 "the image prefix of Moondream."
             )
+        if image_converter is None:
+            raise ValueError(
+                "`image_converter` must be provided. Every Moondream prompt "
+                "has an image."
+            )
         super().__init__(
             tokenizer=tokenizer,
             sequence_length=sequence_length,
