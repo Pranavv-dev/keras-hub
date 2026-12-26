@@ -20,7 +20,7 @@ class MoondreamCausalLMTest(TestCase):
     def setUp(self):
         special = ["<|endoftext|>"]
         special += [f"<|md_reserved_{i}|>" for i in range(20)]
-        vocab = special + ["a", "t", "Ġ", "at"]
+        vocab = special + ["a", "t", "Ġ", "at", *"decpoin"]
         tokenizer = MoondreamTokenizer(
             {token: i for i, token in enumerate(vocab)}, ["a t"]
         )
@@ -44,6 +44,10 @@ class MoondreamCausalLMTest(TestCase):
             vision_intermediate_dim=16,
             projection_intermediate_dim=16,
             max_crops=2,
+            region_intermediate_dim=16,
+            region_num_bins=32,
+            coordinate_feature_dim=4,
+            size_feature_dim=6,
         )
         self.init_kwargs = {
             "backbone": self.backbone,
@@ -83,7 +87,7 @@ class MoondreamCausalLMTest(TestCase):
             cls=MoondreamCausalLM,
             init_kwargs=self.init_kwargs,
             train_data=(self.data,),
-            expected_output_shape=(2, 18, 25),
+            expected_output_shape=(2, 18, 32),
         )
 
     def test_cached_generation_matches_full_forward(self):
@@ -137,6 +141,74 @@ class MoondreamCausalLMTest(TestCase):
         for i, start in enumerate((11, 13)):
             self.assertEqual(output[i, start], answer_token_id)
             self.assertNotIn(answer_token_id, output[i, start + 1 :])
+
+    def _set_likely_token(self, token):
+        """Make one token the most likely one everywhere."""
+        bias = np.zeros(self.backbone.vocabulary_size)
+        bias[self.preprocessor.tokenizer.token_to_id(token)] = 100.0
+        self.backbone.token_embedding.reverse_bias.assign(bias)
+
+    def test_detect_and_point(self):
+        model = MoondreamCausalLM(**self.init_kwargs)
+        inputs = {"images": self.data["images"], "objects": ["at", "a"]}
+        self._set_likely_token("a")
+        boxes = model.detect(inputs, max_objects=3)
+        points = model.point(inputs, max_objects=3)
+        self.assertEqual([x.shape for x in boxes], [(3, 4)] * 2)
+        self.assertEqual([x.shape for x in points], [(3, 2)] * 2)
+        self.assertAllInRange(points[0], 0.0, 1.0)
+        self.assertTrue(np.all(boxes[0][:, 2:] > boxes[0][:, :2]))
+
+        # A single image, and no objects.
+        single = {"images": self.data["images"][0], "objects": "at"}
+        self.assertAllClose(model.detect(single, max_objects=3), boxes[0])
+        self._set_likely_token("<|endoftext|>")
+        self.assertEqual(model.detect(single).shape, (0, 4))
+        self.assertEqual(model.point(single).shape, (0, 2))
+
+    def test_detect_matches_full_forward(self):
+        model = MoondreamCausalLM(**self.init_kwargs)
+        self._set_likely_token("a")
+        image = self.data["images"][:1]
+        points = model.point({"images": image, "objects": ["at"]}, 2)[0]
+
+        # Predict the first point again, without a cache.
+        prompt = "<|md_reserved_0|>point<|md_reserved_1|> at<|md_reserved_2|>"
+        x = self.preprocessor.generate_preprocess(
+            {"images": image, "prompts": [prompt]}, sequence_length=32
+        )
+        x = {k: ops.convert_to_tensor(v) for k, v in x.items()}
+        length = int(ops.sum(ops.cast(x["padding_mask"], "int32")))
+        embeddings = self.backbone.vision_encoder(
+            x["pixel_values"], x["crop_row_weights"], x["crop_column_weights"]
+        )
+        hidden = model._embed(x["token_ids"][:, :length], embeddings)
+        head = self.backbone.region_head
+        for expected in points[0]:
+            output = hidden
+            for layer in self.backbone.transformer_layers:
+                output = layer(output)
+            value = head.decode_coordinate(output[:, -1])
+            self.assertAllClose(value[0, 0], expected)
+            hidden = ops.concatenate(
+                (hidden, head.encode_coordinate(value)[:, None]), axis=1
+            )
+
+    def test_detect_errors(self):
+        model = MoondreamCausalLM(self.backbone)
+        inputs = {"images": self.data["images"], "objects": ["at"]}
+        with self.assertRaisesRegex(ValueError, "preprocessor"):
+            model.detect(inputs)
+        model = MoondreamCausalLM(**self.init_kwargs)
+        with self.assertRaisesRegex(ValueError, "same length"):
+            model.detect(inputs)
+        config = self.backbone.get_config()
+        config["region_intermediate_dim"] = None
+        model = MoondreamCausalLM(
+            MoondreamBackbone.from_config(config), self.preprocessor
+        )
+        with self.assertRaisesRegex(ValueError, "region head"):
+            model.point(inputs)
 
     @pytest.mark.large
     def test_saved_model(self):

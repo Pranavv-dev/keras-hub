@@ -36,9 +36,17 @@ class ConvertMoondreamTest(TestCase):
             "overlap_margin": 1,
             "proj_inner_dim": 5,
         }
+        region = {
+            "dim": 8,
+            "coord_feat_dim": 6,
+            "coord_out_dim": 7,
+            "size_feat_dim": 10,
+            "size_out_dim": 14,
+            "inner_dim": 9,
+        }
         self.config = {
             "model_type": "moondream1",
-            "config": {"text": text, "vision": vision},
+            "config": {"text": text, "vision": vision, "region": region},
         }
 
     def _dense(self, name, input_dim, output_dim):
@@ -58,6 +66,14 @@ class ConvertMoondreamTest(TestCase):
         shapes.update(self._norm("model.vision.post_ln", 4))
         shapes.update(self._dense("model.vision.proj_mlp.fc1", 8, 5))
         shapes.update(self._dense("model.vision.proj_mlp.fc2", 5, 8))
+        shapes["model.region.coord_features"] = (1, 3)
+        shapes["model.region.size_features"] = (2, 5)
+        shapes.update(self._dense("model.region.coord_encoder", 6, 8))
+        shapes.update(self._dense("model.region.size_encoder", 10, 8))
+        shapes.update(self._dense("model.region.coord_decoder.fc1", 8, 9))
+        shapes.update(self._dense("model.region.coord_decoder.fc2", 9, 7))
+        shapes.update(self._dense("model.region.size_decoder.fc1", 8, 9))
+        shapes.update(self._dense("model.region.size_decoder.fc2", 9, 14))
         for name, dim, ff_dim, norms in (
             ("model.text.blocks.0", 8, 12, ("ln",)),
             ("model.vision.blocks.0", 4, 6, ("ln1", "ln2")),

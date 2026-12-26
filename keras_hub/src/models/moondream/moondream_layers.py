@@ -1,3 +1,5 @@
+import math
+
 import keras
 from keras import ops
 
@@ -314,6 +316,116 @@ class MoondreamDecoderBlock(keras.layers.Layer):
                 "prefix_length": self.prefix_length,
                 "rope_max_wavelength": self.rope_max_wavelength,
                 "layer_norm_epsilon": self.layer_norm_epsilon,
+            }
+        )
+        return config
+
+
+class MoondreamRegionHead(keras.layers.Layer):
+    """Read and write coordinates and box sizes in the text decoder.
+
+    The decoder predicts one number at a time. A coordinate is picked from
+    `num_bins` even steps in `[0, 1)`. A width and a height are picked from
+    `num_bins` steps between `2**-10` and `1` on a log scale. Each number is
+    then encoded with Fourier features, and used as the next input embedding.
+
+    Args:
+        intermediate_dim: int. The MLP width of the coordinate and size
+            decoders.
+        num_bins: int. The number of steps per coordinate and per size.
+        coordinate_feature_dim: int. The number of coordinate features.
+        size_feature_dim: int. The number of size features.
+    """
+
+    def __init__(
+        self,
+        intermediate_dim,
+        num_bins=1024,
+        coordinate_feature_dim=256,
+        size_feature_dim=512,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self.intermediate_dim = intermediate_dim
+        self.num_bins = num_bins
+        self.coordinate_feature_dim = coordinate_feature_dim
+        self.size_feature_dim = size_feature_dim
+
+    def build(self, hidden_states_shape):
+        hidden_dim = hidden_states_shape[-1]
+        self.coordinate_frequencies = self.add_weight(
+            shape=(1, self.coordinate_feature_dim // 2),
+            initializer="random_normal",
+            name="coordinate_frequencies",
+        )
+        self.size_frequencies = self.add_weight(
+            shape=(2, self.size_feature_dim // 2),
+            initializer="random_normal",
+            name="size_frequencies",
+        )
+        self.coordinate_encoder = keras.layers.Dense(
+            hidden_dim, dtype=self.dtype_policy, name="coordinate_encoder"
+        )
+        self.coordinate_encoder.build((None, self.coordinate_feature_dim))
+        self.size_encoder = keras.layers.Dense(
+            hidden_dim, dtype=self.dtype_policy, name="size_encoder"
+        )
+        self.size_encoder.build((None, self.size_feature_dim))
+        self.coordinate_decoder = MoondreamMLP(
+            self.intermediate_dim,
+            self.num_bins,
+            dtype=self.dtype_policy,
+            name="coordinate_decoder",
+        )
+        self.coordinate_decoder.build(hidden_states_shape)
+        self.size_decoder = MoondreamMLP(
+            self.intermediate_dim,
+            2 * self.num_bins,
+            dtype=self.dtype_policy,
+            name="size_decoder",
+        )
+        self.size_decoder.build(hidden_states_shape)
+        self.built = True
+
+    def _fourier_features(self, x, frequencies):
+        # Low precision would round the coordinates.
+        x = ops.matmul(x, ops.cast(frequencies, "float32")) * (2 * math.pi)
+        x = ops.concatenate((ops.cos(x), ops.sin(x)), axis=-1)
+        return ops.cast(x, self.compute_dtype)
+
+    def encode_coordinate(self, coordinate):
+        """Embed `(batch_size, 1)` coordinates."""
+        return self.coordinate_encoder(
+            self._fourier_features(coordinate, self.coordinate_frequencies)
+        )
+
+    def encode_size(self, size):
+        """Embed `(batch_size, 2)` widths and heights."""
+        return self.size_encoder(
+            self._fourier_features(size, self.size_frequencies)
+        )
+
+    def decode_coordinate(self, hidden_states):
+        """Predict `(batch_size, 1)` coordinates."""
+        logits = self.coordinate_decoder(hidden_states)
+        bins = ops.argmax(logits, axis=-1, keepdims=True)
+        return ops.cast(bins, "float32") / self.num_bins
+
+    def decode_size(self, hidden_states):
+        """Predict `(batch_size, 2)` widths and heights."""
+        logits = self.size_decoder(hidden_states)
+        logits = ops.reshape(logits, (-1, 2, self.num_bins))
+        bins = ops.cast(ops.argmax(logits, axis=-1), "float32")
+        return ops.power(2.0, bins / (self.num_bins - 1) * 10.0 - 10.0)
+
+    def get_config(self):
+        config = super().get_config()
+        config.update(
+            {
+                "intermediate_dim": self.intermediate_dim,
+                "num_bins": self.num_bins,
+                "coordinate_feature_dim": self.coordinate_feature_dim,
+                "size_feature_dim": self.size_feature_dim,
             }
         )
         return config

@@ -11,8 +11,8 @@ backbone_cls = MoondreamBackbone
 # reference code loads this one instead.
 TOKENIZER_PRESET = "hf://moondream/starmie-v1"
 
-# `config.json` only stores overrides. These are the defaults of `TextConfig`
-# and `VisionConfig` in the `config.py` of the checkpoint.
+# `config.json` only stores overrides. These are the defaults of `TextConfig`,
+# `VisionConfig` and `RegionConfig` in the `config.py` of the checkpoint.
 TEXT_DEFAULTS = {
     "dim": 2048,
     "ff_dim": 8192,
@@ -31,6 +31,12 @@ VISION_DEFAULTS = {
     "overlap_margin": 4,
     "proj_inner_dim": 8192,
 }
+REGION_DEFAULTS = {
+    "coord_feat_dim": 256,
+    "coord_out_dim": 1024,
+    "size_feat_dim": 512,
+    "inner_dim": 8192,
+}
 
 
 def _get_vision_config(transformers_config):
@@ -42,6 +48,7 @@ def convert_backbone_config(transformers_config):
     overrides = transformers_config.get("config", {})
     text = {**TEXT_DEFAULTS, **overrides.get("text", {})}
     vision = _get_vision_config(transformers_config)
+    region = {**REGION_DEFAULTS, **overrides.get("region", {})}
     if text.get("n_kv_heads", text["n_heads"]) != text["n_heads"]:
         raise ValueError(
             "Moondream checkpoints with grouped query attention are not "
@@ -67,6 +74,10 @@ def convert_backbone_config(transformers_config):
         "vision_intermediate_dim": vision["enc_ff_dim"],
         "projection_intermediate_dim": vision["proj_inner_dim"],
         "max_crops": vision["max_crops"],
+        "region_intermediate_dim": region["inner_dim"],
+        "region_num_bins": region["coord_out_dim"],
+        "coordinate_feature_dim": region["coord_feat_dim"],
+        "size_feature_dim": region["size_feat_dim"],
     }
 
 
@@ -143,6 +154,15 @@ def convert_weights(backbone, loader, transformers_config):
         port_attention(layer.attention, f"text.blocks.{i}.attn")
         port_mlp(layer.mlp, f"text.blocks.{i}.mlp")
     port_norm(backbone.layer_norm, "text.post_ln")
+
+    # === Region head ===
+    head = backbone.region_head
+    port(head.coordinate_frequencies, "region.coord_features")
+    port(head.size_frequencies, "region.size_features")
+    port_dense(head.coordinate_encoder, "region.coord_encoder")
+    port_dense(head.size_encoder, "region.size_encoder")
+    port_mlp(head.coordinate_decoder, "region.coord_decoder")
+    port_mlp(head.size_decoder, "region.size_decoder")
 
 
 def convert_tokenizer(cls, preset, **kwargs):

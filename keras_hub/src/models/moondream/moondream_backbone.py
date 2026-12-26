@@ -7,6 +7,7 @@ from keras_hub.src.models.moondream.moondream_layers import (
     MoondreamDecoderBlock,
 )
 from keras_hub.src.models.moondream.moondream_layers import MoondreamEmbedding
+from keras_hub.src.models.moondream.moondream_layers import MoondreamRegionHead
 from keras_hub.src.models.moondream.moondream_vision_encoder import (
     MoondreamVisionEncoder,
 )
@@ -36,6 +37,12 @@ class MoondreamBackbone(Backbone):
         projection_intermediate_dim: int. The MLP width of the projection from
             the vision encoder to the text decoder.
         max_crops: int. The number of local crops, after padding.
+        region_intermediate_dim: int. The MLP width of the head that reads and
+            writes coordinates and box sizes. If `None`, there is no such head,
+            and the model cannot detect or point at objects.
+        region_num_bins: int. The number of steps per coordinate and size.
+        coordinate_feature_dim: int. The number of coordinate features.
+        size_feature_dim: int. The number of box size features.
         rotary_percentage: float. The share of each text attention head that
             uses rotary embeddings.
         rope_max_wavelength: int. The maximum rotary wavelength.
@@ -94,6 +101,10 @@ class MoondreamBackbone(Backbone):
         vision_intermediate_dim,
         projection_intermediate_dim,
         max_crops=12,
+        region_intermediate_dim=None,
+        region_num_bins=1024,
+        coordinate_feature_dim=256,
+        size_feature_dim=512,
         rotary_percentage=0.5,
         rope_max_wavelength=10000,
         layer_norm_epsilon=1e-5,
@@ -178,6 +189,23 @@ class MoondreamBackbone(Backbone):
             **kwargs,
         )
 
+        # The region head is only used by `MoondreamCausalLM.detect()` and
+        # `MoondreamCausalLM.point()`, so it is not part of the graph above.
+        self.region_head = None
+        if region_intermediate_dim is not None:
+            region_head = MoondreamRegionHead(
+                region_intermediate_dim,
+                num_bins=region_num_bins,
+                coordinate_feature_dim=coordinate_feature_dim,
+                size_feature_dim=size_feature_dim,
+                # `fit()` has no loss for it.
+                trainable=False,
+                dtype=dtype,
+                name="region_head",
+            )
+            region_head.build((None, hidden_dim))
+            self.region_head = region_head
+
         # === Config ===
         self.vocabulary_size = vocabulary_size
         self.num_layers = num_layers
@@ -192,6 +220,10 @@ class MoondreamBackbone(Backbone):
         self.vision_intermediate_dim = vision_intermediate_dim
         self.projection_intermediate_dim = projection_intermediate_dim
         self.max_crops = max_crops
+        self.region_intermediate_dim = region_intermediate_dim
+        self.region_num_bins = region_num_bins
+        self.coordinate_feature_dim = coordinate_feature_dim
+        self.size_feature_dim = size_feature_dim
         self.rotary_percentage = rotary_percentage
         self.rope_max_wavelength = rope_max_wavelength
         self.layer_norm_epsilon = layer_norm_epsilon
@@ -214,6 +246,10 @@ class MoondreamBackbone(Backbone):
                 "vision_intermediate_dim": self.vision_intermediate_dim,
                 "projection_intermediate_dim": self.projection_intermediate_dim,
                 "max_crops": self.max_crops,
+                "region_intermediate_dim": self.region_intermediate_dim,
+                "region_num_bins": self.region_num_bins,
+                "coordinate_feature_dim": self.coordinate_feature_dim,
+                "size_feature_dim": self.size_feature_dim,
                 "rotary_percentage": self.rotary_percentage,
                 "rope_max_wavelength": self.rope_max_wavelength,
                 "layer_norm_epsilon": self.layer_norm_epsilon,

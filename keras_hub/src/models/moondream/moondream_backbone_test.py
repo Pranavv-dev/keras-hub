@@ -22,6 +22,10 @@ class MoondreamBackboneTest(TestCase):
             "vision_intermediate_dim": 16,
             "projection_intermediate_dim": 16,
             "max_crops": 2,
+            "region_intermediate_dim": 16,
+            "region_num_bins": 32,
+            "coordinate_feature_dim": 4,
+            "size_feature_dim": 6,
         }
         weights = np.zeros((2, 2, 3, 3), "float32")
         weights[:, 0] = np.eye(3)
@@ -76,6 +80,32 @@ class MoondreamBackboneTest(TestCase):
         actual = backbone({**self.input_data, "token_ids": token_ids})
         self.assertAllClose(actual[:, :-1], expected[:, :-1], atol=1e-5)
         self.assertNotAllClose(actual[:, -1], expected[:, -1])
+
+    def test_region_head(self):
+        backbone = MoondreamBackbone(**self.init_kwargs)
+        head = backbone.region_head
+        # Make the last bin the most likely one.
+        head.coordinate_decoder.dense_2.kernel.assign(np.zeros((16, 32)))
+        head.size_decoder.dense_2.kernel.assign(np.zeros((16, 64)))
+        bias = np.zeros(32)
+        bias[-1] = 1.0
+        head.coordinate_decoder.dense_2.bias.assign(bias)
+        # The width uses the last bin and the height uses the first one.
+        size_bias = np.concatenate([bias, bias[::-1]])
+        head.size_decoder.dense_2.bias.assign(size_bias)
+        x = ops.ones((2, 16))
+        self.assertAllClose(head.decode_coordinate(x), [[31 / 32]] * 2)
+        self.assertAllClose(head.decode_size(x), [[1.0, 2.0**-10]] * 2)
+        embedding = head.encode_coordinate(ops.ones((2, 1)))
+        self.assertEqual(tuple(embedding.shape), (2, 16))
+        embedding = head.encode_size(ops.ones((2, 2)))
+        self.assertEqual(tuple(embedding.shape), (2, 16))
+
+    def test_region_head_is_optional(self):
+        self.init_kwargs["region_intermediate_dim"] = None
+        backbone = MoondreamBackbone(**self.init_kwargs)
+        self.assertIsNone(backbone.region_head)
+        self.assertFalse(any("region" in w.path for w in backbone.weights))
 
     @pytest.mark.large
     def test_saved_model(self):
